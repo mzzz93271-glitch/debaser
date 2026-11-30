@@ -51,7 +51,7 @@ bash
 
 python main.py
 
-(Для запуска дашборда: python dashboard.py)
+
 
 📸 Скриншоты
 
