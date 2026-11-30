@@ -4,60 +4,56 @@ from psycopg2.extras import DictCursor
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QTabWidget, QTableWidget, QTableWidgetItem, 
                              QPushButton, QMessageBox, QDialog, QFormLayout, 
-                             QLineEdit, QDialogButtonBox)
+                             QLineEdit, QDialogButtonBox, QComboBox)
+from PyQt6.QtCore import Qt
+import matplotlib.pyplot as plt
 
-# 1. КЛАСС ДЛЯ РАБОТЫ С БАЗОЙ ДАННЫХ 
+# 1. КЛАСС ДЛЯ РАБОТЫ С БАЗОЙ 
 class DBManager:
     def __init__(self):
         try:
-            # Подключаемся к базе.
             self.conn = psycopg2.connect(
                 host="127.0.0.1", user="postgres", password="5432",
                 port="5432", dbname="магазин"
             )
         except Exception as e:
-            QMessageBox.critical(None, "Ошибка БД", f"Не удалось подключиться к базе:\n{e}")
+            QMessageBox.critical(None, "Ошибка БД", f"Не удалось подключиться:\n{e}")
             sys.exit(1)
 
     def execute_query(self, query, params=None, fetch=False):
-        """Универсальный метод: делает INSERT/UPDATE/DELETE или SELECT"""
         with self.conn.cursor(cursor_factory=DictCursor) as cur:
             try:
                 cur.execute(query, params)
                 if fetch:
-                    return cur.fetchall() # Возвращаем данные для SELECT
-                self.conn.commit()       # Сохраняем для INSERT/UPDATE/DELETE
+                    return cur.fetchall()
+                self.conn.commit()
                 return True
             except psycopg2.errors.ForeignKeyViolation:
-                # Если пытаемся удалить то, что уже используется в таблице shop
                 self.conn.rollback()
-                QMessageBox.warning(None, "Ошибка", "Нельзя удалить запись, так как она используется в продажах.")
+                QMessageBox.warning(None, "Ошибка", "Нельзя удалить запись, она используется в других таблицах.")
                 return False
             except Exception as e:
                 self.conn.rollback()
                 QMessageBox.critical(None, "Ошибка SQL", str(e))
                 return False
 
-#  2. ДИАЛОГОВЫЕ ОКНА 
+# 2. ДИАЛОГОВЫЕ ОКНА
+
 class ProductDialog(QDialog):
     def __init__(self, parent=None, data=None):
         super().__init__(parent)
         self.setWindowTitle("Товар")
         layout = QFormLayout(self)
-        
         self.name_input = QLineEdit()
         self.price_input = QLineEdit()
         self.qty_input = QLineEdit()
-
         layout.addRow("Название:", self.name_input)
         layout.addRow("Цена:", self.price_input)
         layout.addRow("Количество:", self.qty_input)
-
-        if data: # Если передали данные, заполняем поля (режим редактирования)
+        if data:
             self.name_input.setText(data['name'])
             self.price_input.setText(str(data['price']))
             self.qty_input.setText(str(data['quantity']))
-
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -68,20 +64,16 @@ class ClientDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Клиент")
         layout = QFormLayout(self)
-        
         self.name_input = QLineEdit()
         self.mail_input = QLineEdit()
         self.phone_input = QLineEdit()
-
         layout.addRow("Имя:", self.name_input)
         layout.addRow("Email:", self.mail_input)
         layout.addRow("Телефон:", self.phone_input)
-
         if data:
             self.name_input.setText(data['name'])
             self.mail_input.setText(data['mail'])
             self.phone_input.setText(data['phone'])
-
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -92,26 +84,22 @@ class WorkerDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Работник")
         layout = QFormLayout(self)
-        
         self.name_input = QLineEdit()
         self.mail_input = QLineEdit()
-        self.schedule_input = QLineEdit() # График работы
-
+        self.schedule_input = QLineEdit()
         layout.addRow("Имя:", self.name_input)
         layout.addRow("Email:", self.mail_input)
-        layout.addRow("График работы:", self.schedule_input)
-
+        layout.addRow("График:", self.schedule_input)
         if data:
             self.name_input.setText(data['name'])
             self.mail_input.setText(data['mail'])
             self.schedule_input.setText(data['work_days'])
-
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
 
-#  3. ВКЛАДКИ (ТАБЛИЦЫ + КНОПКИ) 
+# 3. ВКЛАДКИ
 class ProductsTab(QWidget):
     def __init__(self, db):
         super().__init__()
@@ -129,16 +117,20 @@ class ProductsTab(QWidget):
         self.btn_edit = QPushButton("Изменить")
         self.btn_delete = QPushButton("Удалить")
         self.btn_refresh = QPushButton("Обновить")
+        self.btn_chart = QPushButton("📊 Построить график продаж") # НОВАЯ КНОПКА
+        
         btn_layout.addWidget(self.btn_add)
         btn_layout.addWidget(self.btn_edit)
         btn_layout.addWidget(self.btn_delete)
         btn_layout.addWidget(self.btn_refresh)
+        btn_layout.addWidget(self.btn_chart)
         layout.addLayout(btn_layout)
 
         self.btn_add.clicked.connect(self.add_item)
         self.btn_edit.clicked.connect(self.edit_item)
         self.btn_delete.clicked.connect(self.delete_item)
         self.btn_refresh.clicked.connect(self.load_data)
+        self.btn_chart.clicked.connect(self.show_chart) # Привязка графика
         self.load_data()
 
     def load_data(self):
@@ -164,7 +156,6 @@ class ProductsTab(QWidget):
         if row < 0: return
         prod_id = int(self.table.item(row, 0).text())
         data = {'name': self.table.item(row, 1).text(), 'price': self.table.item(row, 2).text(), 'quantity': self.table.item(row, 3).text()}
-        
         dialog = ProductDialog(self, data)
         if dialog.exec():
             self.db.execute_query("UPDATE products SET name=%s, price=%s, quantity=%s WHERE id=%s", 
@@ -179,28 +170,54 @@ class ProductsTab(QWidget):
             self.db.execute_query("DELETE FROM products WHERE id=%s", (prod_id,))
             self.load_data()
 
+    def show_chart(self):
+        # Запрос: берем название товара и сумму проданных штук
+        query = """
+            SELECT p.name, SUM(s.quantity_sold) as total_sold
+            FROM shop s
+            JOIN products p ON s.product_id = p.id
+            GROUP BY p.name
+            ORDER BY total_sold DESC
+            LIMIT 5
+        """
+        data = self.db.execute_query(query, fetch=True)
+        
+        if not data:
+            QMessageBox.information(self, "График", "Пока нет данных о продажах.")
+            return
+
+        names = [row['name'] for row in data]
+        counts = [row['total_sold'] for row in data]
+
+        # Строим график через matplotlib
+        plt.figure(figsize=(8, 5))
+        plt.bar(names, counts, color='skyblue')
+        plt.title('Топ-5 самых продаваемых товаров')
+        plt.xlabel('Товар')
+        plt.ylabel('Продано (шт.)')
+        plt.xticks(rotation=45, ha='right')
+        plt.tight_layout()
+        plt.show()
+
+
 class ClientsTab(QWidget):
+    
     def __init__(self, db):
         super().__init__()
         self.db = db
         layout = QVBoxLayout(self)
-        
         self.table = QTableWidget()
         self.table.setColumnCount(4)
         self.table.setHorizontalHeaderLabels(["ID", "Имя", "Email", "Телефон"])
         layout.addWidget(self.table)
-
         btn_layout = QHBoxLayout()
         self.btn_add = QPushButton("Добавить")
         self.btn_edit = QPushButton("Изменить")
         self.btn_delete = QPushButton("Удалить")
         self.btn_refresh = QPushButton("Обновить")
-        btn_layout.addWidget(self.btn_add)
-        btn_layout.addWidget(self.btn_edit)
-        btn_layout.addWidget(self.btn_delete)
-        btn_layout.addWidget(self.btn_refresh)
+        btn_layout.addWidget(self.btn_add); btn_layout.addWidget(self.btn_edit)
+        btn_layout.addWidget(self.btn_delete); btn_layout.addWidget(self.btn_refresh)
         layout.addLayout(btn_layout)
-
         self.btn_add.clicked.connect(self.add_item)
         self.btn_edit.clicked.connect(self.edit_item)
         self.btn_delete.clicked.connect(self.delete_item)
@@ -230,7 +247,6 @@ class ClientsTab(QWidget):
         if row < 0: return
         client_id = int(self.table.item(row, 0).text())
         data = {'name': self.table.item(row, 1).text(), 'mail': self.table.item(row, 2).text(), 'phone': self.table.item(row, 3).text()}
-        
         dialog = ClientDialog(self, data)
         if dialog.exec():
             self.db.execute_query("UPDATE client SET name=%s, mail=%s, phone=%s WHERE id=%s", 
@@ -245,28 +261,25 @@ class ClientsTab(QWidget):
             self.db.execute_query("DELETE FROM client WHERE id=%s", (client_id,))
             self.load_data()
 
+
 class WorkersTab(QWidget):
+    # ... (код работников остается таким же, как в прошлом сообщении) ...
     def __init__(self, db):
         super().__init__()
         self.db = db
         layout = QVBoxLayout(self)
-        
         self.table = QTableWidget()
         self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["ID", "Имя", "Email", "График работы"])
+        self.table.setHorizontalHeaderLabels(["ID", "Имя", "Email", "График"])
         layout.addWidget(self.table)
-
         btn_layout = QHBoxLayout()
         self.btn_add = QPushButton("Добавить")
         self.btn_edit = QPushButton("Изменить")
         self.btn_delete = QPushButton("Удалить")
         self.btn_refresh = QPushButton("Обновить")
-        btn_layout.addWidget(self.btn_add)
-        btn_layout.addWidget(self.btn_edit)
-        btn_layout.addWidget(self.btn_delete)
-        btn_layout.addWidget(self.btn_refresh)
+        btn_layout.addWidget(self.btn_add); btn_layout.addWidget(self.btn_edit)
+        btn_layout.addWidget(self.btn_delete); btn_layout.addWidget(self.btn_refresh)
         layout.addLayout(btn_layout)
-
         self.btn_add.clicked.connect(self.add_item)
         self.btn_edit.clicked.connect(self.edit_item)
         self.btn_delete.clicked.connect(self.delete_item)
@@ -296,7 +309,6 @@ class WorkersTab(QWidget):
         if row < 0: return
         worker_id = int(self.table.item(row, 0).text())
         data = {'name': self.table.item(row, 1).text(), 'mail': self.table.item(row, 2).text(), 'work_days': self.table.item(row, 3).text()}
-        
         dialog = WorkerDialog(self, data)
         if dialog.exec():
             self.db.execute_query("UPDATE workers SET name=%s, mail=%s, work_days=%s WHERE id=%s", 
@@ -311,21 +323,133 @@ class WorkersTab(QWidget):
             self.db.execute_query("DELETE FROM workers WHERE id=%s", (worker_id,))
             self.load_data()
 
-#  4. ГЛАВНОЕ ОКНО 
+#4. НОВАЯ ВКЛАДКА: ПРОДАЖИ
+class SalesTab(QWidget):
+    def __init__(self, db):
+        super().__init__()
+        self.db = db
+        layout = QVBoxLayout(self)
+
+        # Форма оформления продажи
+        form_layout = QFormLayout()
+        self.client_combo = QComboBox()
+        self.product_combo = QComboBox()
+        self.worker_combo = QComboBox()
+        self.qty_input = QLineEdit()
+        
+        form_layout.addRow("Клиент:", self.client_combo)
+        form_layout.addRow("Товар:", self.product_combo)
+        form_layout.addRow("Работник:", self.worker_combo)
+        form_layout.addRow("Количество:", self.qty_input)
+        layout.addLayout(form_layout)
+
+        self.btn_sell = QPushButton("Оформить продажу")
+        self.btn_sell.clicked.connect(self.make_sale)
+        layout.addWidget(self.btn_sell)
+
+        # Таблица истории продаж
+        self.table = QTableWidget()
+        self.table.setColumnCount(5)
+        self.table.setHorizontalHeaderLabels(["ID", "Клиент", "Товар", "Кол-во", "Дата"])
+        layout.addWidget(self.table)
+
+        self.load_combos()
+        self.load_history()
+
+    def load_combos(self):
+        """Загружаем списки клиентов, товаров и работников в выпадающие списки"""
+        self.client_combo.clear()
+        self.product_combo.clear()
+        self.worker_combo.clear()
+
+        clients = self.db.execute_query("SELECT id, name FROM client", fetch=True)
+        for c in clients: self.client_combo.addItem(c['name'], c['id'])
+
+        products = self.db.execute_query("SELECT id, name FROM products", fetch=True)
+        for p in products: self.product_combo.addItem(p['name'], p['id'])
+
+        workers = self.db.execute_query("SELECT id, name FROM workers", fetch=True)
+        for w in workers: self.worker_combo.addItem(w['name'], w['id'])
+
+    def load_history(self):
+        self.table.setRowCount(0)
+        # Читаем сразу из новой таблицы, без JOIN
+        query = "SELECT * FROM sales_history ORDER BY id DESC"
+        data = self.db.execute_query(query, fetch=True)
+        if data:
+            for row_idx, row in enumerate(data):
+                self.table.insertRow(row_idx)
+                self.table.setItem(row_idx, 0, QTableWidgetItem(str(row['id'])))
+                self.table.setItem(row_idx, 1, QTableWidgetItem(row['client_name']))
+                self.table.setItem(row_idx, 2, QTableWidgetItem(row['product_name']))
+                self.table.setItem(row_idx, 3, QTableWidgetItem(str(row['quantity_sold'])))
+                self.table.setItem(row_idx, 4, QTableWidgetItem(str(row['sale_date'])))
+
+    def make_sale(self):
+        client_id = self.client_combo.currentData()
+        product_id = self.product_combo.currentData()
+        worker_id = self.worker_combo.currentData()
+        try:
+            qty = int(self.qty_input.text())
+        except ValueError:
+            QMessageBox.warning(self, "Ошибка", "Введите целое число для количества.")
+            return
+
+        # 1. Проверяем, есть ли столько товара на складе
+        check = self.db.execute_query("SELECT quantity FROM products WHERE id = %s", (product_id,), fetch=True)
+        if check[0]['quantity'] < qty:
+            QMessageBox.warning(self, "Ошибка", "На складе недостаточно товара!")
+            return
+
+        # 2. Записываем продажу в shop
+        success = self.db.execute_query(
+            "INSERT INTO shop (client_id, product_id, worker_id, quantity_sold) VALUES (%s, %s, %s, %s)",
+            (client_id, product_id, worker_id, qty)
+        )
+        
+        # 3. Если записалось, списываем товар со склада и пишем в историю
+        if success:
+            self.db.execute_query("UPDATE products SET quantity = quantity - %s WHERE id = %s", (qty, product_id))
+            
+          
+            # Берем имена из выпадающих списков
+            client_name = self.client_combo.currentText()
+            product_name = self.product_combo.currentText()
+            worker_name = self.worker_combo.currentText()
+            
+            # Считаем общую сумму (цена * количество)
+            price_data = self.db.execute_query("SELECT price FROM products WHERE id = %s", (product_id,), fetch=True)
+            price = price_data[0]['price']
+            total = price * qty
+
+            # Записываем в новую таблицу sales_history
+            self.db.execute_query(
+                "INSERT INTO sales_history (client_name, product_name, worker_name, quantity_sold, total_price) VALUES (%s, %s, %s, %s, %s)",
+                (client_name, product_name, worker_name, qty, total)
+            )
+           
+            
+            QMessageBox.information(self, "Успех", "Продажа оформлена!")
+            self.qty_input.clear()
+            self.load_history()
+
+#  5. ГЛАВНОЕ ОКНО 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Управление магазином")
-        self.resize(800, 600)
+        self.resize(900, 700)
         
+        # Темная тема (опционально)
+        # self.setStyleSheet("background-color: #1e1e1e; color: white;")
 
         self.db = DBManager()
         self.tabs = QTabWidget()
         
-        # Добавляем все три вкладки
         self.tabs.addTab(ProductsTab(self.db), "Товары")
         self.tabs.addTab(ClientsTab(self.db), "Клиенты")
         self.tabs.addTab(WorkersTab(self.db), "Работники")
+        self.tabs.addTab(SalesTab(self.db), "🛒 Продажи") # Новая вкладка
 
         self.setCentralWidget(self.tabs)
 
