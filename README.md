@@ -57,14 +57,3 @@
 📸 Скриншоты
 
 <img width="1398" height="864" alt="изображение" src="https://github.com/user-attachments/assets/603dbf63-33cc-4030-8da2-e7f2df44c9a5" />
-
-
-text
-
-
-**Шаг 3. Отправь всё на GitHub.**
-В терминале VS Code выполни по очереди:
-```bash
-git add .
-git commit -m "Добавлен README и остальные файлы"
-git push origin main
