@@ -22,6 +22,36 @@
    ```bash
    git clone https://github.com/mzzz93271-glitch/debaser.git
    cd debaser
+   Установите зависимости:
+bash
+
+2. pip install psycopg2 PyQt6 pandas matplotlib python-dotenv
+
+Настройте базу данных:
+
+    Установите PostgreSQL и создайте базу данных кофейня.
+
+    Откройте файл кофейня.sql и выполните его в Query Tool в pgAdmin.
+
+Настройте переменные окружения:
+
+    Создайте в корне проекта файл .env.
+
+    Скопируйте туда этот шаблон и вставьте свой пароль:
+    text
+
+    DB_HOST=127.0.0.1
+    DB_USER=postgres
+    DB_PASSWORD=ваш_пароль
+    DB_PORT=5432
+    DB_NAME=кофейня
+
+Запустите приложение:
+bash
+
+python main.py
+
+(Для запуска дашборда: python dashboard.py)
 
 📸 Скриншоты
 
