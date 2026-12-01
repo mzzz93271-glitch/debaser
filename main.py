@@ -22,7 +22,7 @@ def get_data_from_db():
               dbname=os.getenv("DB_NAME")
         )
         
-        # Запрос 1: Выручка по кофейням (для столбчатой диаграммы)
+        # Запрос 1: Выручка по кофейням 
         query_shops = """
             SELECT cs.address AS "Кофейня", SUM(s.total_price) AS "Выручка"
             FROM sales s
@@ -32,7 +32,7 @@ def get_data_from_db():
         """
         df_shops = pd.read_sql(query_shops, conn)
 
-        # Запрос 2: Топ-5 товаров по количеству продаж (для круговой диаграммы)
+        # Запрос 2: Топ-5 товаров по количеству продаж 
         query_menu = """
             SELECT m.name AS "Товар", SUM(s.quantity) AS "Продано"
             FROM sales s
@@ -43,7 +43,7 @@ def get_data_from_db():
         """
         df_menu = pd.read_sql(query_menu, conn)
 
-        # Запрос 3: Рейтинг бариста по выручке (для горизонтальной диаграммы)
+        # Запрос 3: Рейтинг бариста по выручке 
         query_workers = """
             SELECT w.name AS "Сотрудник", SUM(s.total_price) AS "Выручка"
             FROM sales s
@@ -76,7 +76,7 @@ def draw_dashboard():
     ax2 = fig.add_subplot(gs[0, 1])
     ax3 = fig.add_subplot(gs[1, :]) # Занимает всю нижнюю строку
 
-    # --- График 1: Выручка по кофейням (Столбики) ---
+    #  График 1: Выручка по кофейням (Столбики) 
     ax1.bar(df_shops['Кофейня'], df_shops['Выручка'], color='skyblue', edgecolor='black')
     ax1.set_title('Выручка по точкам')
     ax1.set_ylabel('Сумма (руб.)')
@@ -85,12 +85,12 @@ def draw_dashboard():
     for i, v in enumerate(df_shops['Выручка']):
         ax1.text(i, v + 50, str(v), ha='center', fontweight='bold')
 
-    # --- График 2: Популярность товаров (Круговая) ---
+    # График 2: Популярность товаров (Круговая)
     ax2.pie(df_menu['Продано'], labels=df_menu['Товар'], autopct='%1.1f%%', 
             colors=['#ff9999','#66b3ff','#99ff99','#ffcc99', '#c2c2f0'], startangle=90)
     ax2.set_title('Топ-5 товаров по количеству продаж')
 
-    # --- График 3: Рейтинг бариста (Горизонтальные столбики) ---
+    #График 3: Рейтинг бариста (Горизонтальные столбики) 
     bars = ax3.barh(df_workers['Сотрудник'], df_workers['Выручка'], color='lightgreen', edgecolor='black')
     ax3.set_title('Выручка сотрудников')
     ax3.set_xlabel('Сумма (руб.)')
