@@ -65,23 +65,23 @@ def draw_dashboard():
     if df_shops is None:
         return
 
-    # Создаем окно и сетку (GridSpec) для размещения графиков
+    # Создаем окно 
     fig = plt.figure(figsize=(14, 8))
     fig.suptitle('Дашборд сети кофеен "CoffeeTime"', fontsize=20, fontweight='bold')
     
-    # Сетка 2x2. Верхний левый - выручка, верхний правый - товары, нижний широкий - бариста
+    
     gs = GridSpec(2, 2, figure=fig, hspace=0.4, wspace=0.3)
 
     ax1 = fig.add_subplot(gs[0, 0])
     ax2 = fig.add_subplot(gs[0, 1])
-    ax3 = fig.add_subplot(gs[1, :]) # Занимает всю нижнюю строку
+    ax3 = fig.add_subplot(gs[1, :]) 
 
     #  График 1: Выручка по кофейням (Столбики) 
     ax1.bar(df_shops['Кофейня'], df_shops['Выручка'], color='skyblue', edgecolor='black')
     ax1.set_title('Выручка по точкам')
     ax1.set_ylabel('Сумма (руб.)')
-    ax1.tick_params(axis='x', rotation=15) # Наклоняем подписи, чтобы влезли
-    # Добавляем цифры над столбиками
+    ax1.tick_params(axis='x', rotation=15) 
+   
     for i, v in enumerate(df_shops['Выручка']):
         ax1.text(i, v + 50, str(v), ha='center', fontweight='bold')
 
